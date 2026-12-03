@@ -7,6 +7,7 @@
 **Bug Fixes**
 
 * Android no longer unregisters and re-registers every sensor when a stream starts or stops listening. Only the sensor whose listeners changed is touched, so a stream already listening keeps its registration. Some devices reset the game rotation vector's heading when it is re-enabled.
+* Android now reports `UNAVAILABLE` on a stream whose sensor could not be enabled, instead of staying silent. A sensor that fails is not retried until every stream needing it has stopped listening, and each stream is told once.
 
 ## [0.4.0] (2026-08-27)
 

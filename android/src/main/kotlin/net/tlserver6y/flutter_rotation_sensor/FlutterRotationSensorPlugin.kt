@@ -38,6 +38,17 @@ class FlutterRotationSensorPlugin : FlutterPlugin, MethodCallHandler, SensorEven
   /** The sampling period each registered sensor type was registered at. */
   private val registered = mutableMapOf<Int, Int>()
 
+  /**
+   * Sensor types that could not be registered while wanted. Not retried
+   * until every listener needing one has gone, so a failure is reported once
+   * to each sink rather than again whenever another stream comes or goes.
+   */
+  private val failures = mutableMapOf<Int, Failure>()
+
+  private class Failure(val message: String, val details: String) {
+    val told = mutableSetOf<EventSink>()
+  }
+
   // === FlutterPlugin ===
 
   override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
@@ -199,6 +210,7 @@ class FlutterRotationSensorPlugin : FlutterPlugin, MethodCallHandler, SensorEven
     val wanted = mutableSetOf<Int>()
     if (eventSink != null) wanted.add(sensorType)
     framedSinks.keys.forEach { wanted.add(sensorTypeFor(it)) }
+    failures.keys.retainAll(wanted)
     for (sensorType in registered.keys - wanted) {
       sensorManager.getDefaultSensor(sensorType)?.let {
         sensorManager.unregisterListener(this, it)
@@ -206,38 +218,54 @@ class FlutterRotationSensorPlugin : FlutterPlugin, MethodCallHandler, SensorEven
       registered.remove(sensorType)
     }
     for (sensorType in wanted) {
-      if (registered[sensorType] == samplingPeriod) continue
+      if (sensorType in failures || registered[sensorType] == samplingPeriod) {
+        continue
+      }
       val sensor = sensorManager.getDefaultSensor(sensorType)
       if (sensor == null) {
-        reportUnavailable(sensorType)
+        failures[sensorType] = Failure(
+          "Sensor not found",
+          "It seems that your device has no ${sensorName(sensorType)}."
+        )
         continue
       }
       if (sensorType in registered) {
         sensorManager.unregisterListener(this, sensor)
         registered.remove(sensorType)
       }
-      sensorManager.registerListener(this, sensor, samplingPeriod)
-      registered[sensorType] = samplingPeriod
+      if (sensorManager.registerListener(this, sensor, samplingPeriod)) {
+        registered[sensorType] = samplingPeriod
+      } else {
+        failures[sensorType] = Failure(
+          "Sensor could not be enabled",
+          "The ${sensorName(sensorType)} was found but could not be enabled."
+        )
+      }
+    }
+    reportFailures()
+  }
+
+  /**
+   * Tells each sink whose sensor could not be registered, once. Reported as
+   * UNAVAILABLE either way, since the caller's remedy is the same.
+   */
+  private fun reportFailures() {
+    for ((sensorType, failure) in failures) {
+      for (sink in sinksFor(sensorType)) {
+        if (failure.told.add(sink)) {
+          sink.error("UNAVAILABLE", failure.message, failure.details)
+        }
+      }
     }
   }
 
-  private fun reportUnavailable(sensorType: Int) {
-    val report = { sink: EventSink ->
-      sink.error(
-        "UNAVAILABLE",
-        "Sensor not found",
-        "It seems that your device has no ${
-          when (sensorType) {
-            Sensor.TYPE_ROTATION_VECTOR -> "rotation vector sensor"
-            Sensor.TYPE_GAME_ROTATION_VECTOR -> "game rotation vector sensor"
-            else -> "needed sensor"
-          }
-        }."
-      )
-    }
-    if (sensorType == this.sensorType) eventSink?.let(report)
-    for ((frame, sink) in framedSinks) {
-      if (sensorType == sensorTypeFor(frame)) report(sink)
-    }
+  private fun sinksFor(sensorType: Int): List<EventSink> =
+    listOfNotNull(eventSink.takeIf { sensorType == this.sensorType }) +
+      framedSinks.filterKeys { sensorTypeFor(it) == sensorType }.values
+
+  private fun sensorName(sensorType: Int) = when (sensorType) {
+    Sensor.TYPE_ROTATION_VECTOR -> "rotation vector sensor"
+    Sensor.TYPE_GAME_ROTATION_VECTOR -> "game rotation vector sensor"
+    else -> "needed sensor"
   }
 }
