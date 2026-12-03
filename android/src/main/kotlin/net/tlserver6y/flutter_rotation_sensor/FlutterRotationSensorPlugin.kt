@@ -39,13 +39,17 @@ class FlutterRotationSensorPlugin : FlutterPlugin, MethodCallHandler, SensorEven
   private val registered = mutableMapOf<Int, Int>()
 
   /**
-   * Sensor types that could not be registered while wanted. Not retried
-   * until every listener needing one has gone, so a failure is reported once
-   * to each sink rather than again whenever another stream comes or goes.
+   * Sensor types that could not be registered while wanted. One is retried
+   * only once the sampling period has changed, since the period may be what
+   * it refused, or once every listener needing it has gone. A failure is
+   * therefore reported once to each sink rather than again whenever another
+   * stream comes or goes.
    */
   private val failures = mutableMapOf<Int, Failure>()
 
+  /** Why a sensor is not registered, and the sampling period it refused. */
   private class Failure(val message: String, val details: String) {
+    var samplingPeriod = 0
     val told = mutableSetOf<EventSink>()
   }
 
@@ -210,6 +214,10 @@ class FlutterRotationSensorPlugin : FlutterPlugin, MethodCallHandler, SensorEven
    * re-enabled, which would jump every stream reading it. A registered
    * sensor is re-registered only when the sampling period changes, which
    * cannot be done in place.
+   *
+   * A sensor that failed is tried again at a new sampling period. If it then
+   * registers, its streams start delivering events, including one already
+   * told UNAVAILABLE: the error does not end a stream.
    */
   private fun syncListeners() {
     val wanted = mutableSetOf<Int>()
@@ -223,12 +231,15 @@ class FlutterRotationSensorPlugin : FlutterPlugin, MethodCallHandler, SensorEven
       registered.remove(sensorType)
     }
     for (sensorType in wanted) {
-      if (sensorType in failures || registered[sensorType] == samplingPeriod) {
+      if (failures[sensorType]?.samplingPeriod == samplingPeriod ||
+        registered[sensorType] == samplingPeriod
+      ) {
         continue
       }
       val sensor = sensorManager.getDefaultSensor(sensorType)
       if (sensor == null) {
-        failures[sensorType] = Failure(
+        recordFailure(
+          sensorType,
           "Sensor not found",
           "It seems that your device has no ${sensorName(sensorType)}."
         )
@@ -240,14 +251,26 @@ class FlutterRotationSensorPlugin : FlutterPlugin, MethodCallHandler, SensorEven
       }
       if (sensorManager.registerListener(this, sensor, samplingPeriod)) {
         registered[sensorType] = samplingPeriod
+        failures.remove(sensorType)
       } else {
-        failures[sensorType] = Failure(
+        recordFailure(
+          sensorType,
           "Sensor could not be enabled",
           "The ${sensorName(sensorType)} was found but could not be enabled."
         )
       }
     }
     reportFailures()
+  }
+
+  /**
+   * Notes that a sensor refused the current sampling period. A retry that
+   * fails again keeps the first record, so the sinks it has told are not
+   * told a second time.
+   */
+  private fun recordFailure(sensorType: Int, message: String, details: String) {
+    failures.getOrPut(sensorType) { Failure(message, details) }.samplingPeriod =
+      samplingPeriod
   }
 
   /**
