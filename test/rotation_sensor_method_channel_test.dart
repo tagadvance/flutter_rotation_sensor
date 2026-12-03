@@ -95,6 +95,27 @@ void main() {
     );
   });
 
+  test('calibration is read from the event when the platform sends '
+      'it', () async {
+    orientationPayload = _payload(Quaternion.identity(), calibration: 2);
+    expect(
+      (await platform.orientationStreamIn(concurrentFrame).first).calibration,
+      SensorCalibration.medium,
+    );
+  });
+
+  test('calibration is null when the platform sends none', () async {
+    for (final payload in [
+      _payload(Quaternion.identity()),
+      [..._payload(Quaternion.identity()), null],
+      _payload(Quaternion.identity(), calibration: -1),
+      _payload(Quaternion.identity(), calibration: 4),
+    ]) {
+      orientationPayload = payload;
+      expect((await platform.orientationStream.first).calibration, isNull);
+    }
+  });
+
   test('orientationStreamIn emits OrientationEvent', () async {
     expect(
       await platform.orientationStreamIn(concurrentFrame).first,
@@ -213,10 +234,13 @@ void main() {
   });
 }
 
+/// The platform's event shape. [calibration] is left off unless given, as an
+/// older platform side sends it.
 List<dynamic> _payload(
   Quaternion quaternion, {
   double accuracy = -1,
   int timestamp = 123456789,
+  int? calibration,
 }) => [
   quaternion.x,
   quaternion.y,
@@ -224,4 +248,5 @@ List<dynamic> _payload(
   quaternion.w,
   accuracy,
   timestamp,
+  ?calibration,
 ];

@@ -6,6 +6,7 @@ import 'math/quaternion.dart';
 import 'orientation_event.dart';
 import 'reference_frame.dart';
 import 'rotation_sensor_platform.dart';
+import 'sensor_calibration.dart';
 
 /// An implementation of [RotationSensorPlatform] that uses method channels.
 class RotationSensorMethodChannel extends RotationSensorPlatform {
@@ -64,6 +65,7 @@ class RotationSensorMethodChannel extends RotationSensorPlatform {
         quaternion: Quaternion(data[0], data[1], data[2], data[3]),
         accuracy: data[4],
         timestamp: data[5],
+        calibration: _calibration(data),
       ),
       // Core Motion uses a world frame with X = north and Z = up.
       isXConvention:
@@ -90,6 +92,7 @@ class RotationSensorMethodChannel extends RotationSensorPlatform {
               quaternion: Quaternion(data[0], data[1], data[2], data[3]),
               accuracy: data[4],
               timestamp: data[5],
+              calibration: _calibration(data),
             ),
             // Core Motion uses a world frame with X = north and Z = up. The
             // frame this stream serves decides that, not the configured one.
@@ -100,6 +103,10 @@ class RotationSensorMethodChannel extends RotationSensorPlatform {
           );
         });
       });
+
+  /// The calibration level, which an older platform side does not send.
+  static SensorCalibration? _calibration(List<dynamic> data) =>
+      data.length > 6 ? SensorCalibration.fromCode(data[6]) : null;
 
   @override
   @protected

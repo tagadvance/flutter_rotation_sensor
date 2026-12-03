@@ -93,9 +93,9 @@ public class FlutterRotationSensorPlugin: NSObject, FlutterPlugin, FlutterStream
   }
 
   /// The event shape every orientation channel shares:
-  /// [x, y, z, w, accuracy, timestamp ns]. Core Motion reports no accuracy,
-  /// so it is always -1.
-  static func rotationVector(from motion: CMDeviceMotion) -> [Any] {
+  /// [x, y, z, w, accuracy, timestamp ns, calibration]. Core Motion reports
+  /// no heading error in radians, so accuracy is always -1.
+  static func rotationVector(from motion: CMDeviceMotion, frame: CMAttitudeReferenceFrame) -> [Any] {
     let quaternion = motion.attitude.quaternion
     return [
       quaternion.x,
@@ -103,8 +103,24 @@ public class FlutterRotationSensorPlugin: NSObject, FlutterPlugin, FlutterStream
       quaternion.z,
       quaternion.w,
       -1.0,
-      Int64((motion.timestamp * 1000000000).rounded())
+      Int64((motion.timestamp * 1000000000).rounded()),
+      calibration(from: motion, frame: frame).map { $0 as Any } ?? NSNull(),
     ]
+  }
+
+  /// The magnetic field's calibration level as the index of the Dart
+  /// SensorCalibration enum, or nil when it says nothing about this frame.
+  /// Only the north-referenced frames are documented to fuse the
+  /// magnetometer, so no other frame claims a level.
+  static func calibration(from motion: CMDeviceMotion, frame: CMAttitudeReferenceFrame) -> Int? {
+    guard frame == .xMagneticNorthZVertical || frame == .xTrueNorthZVertical else { return nil }
+    switch motion.magneticField.accuracy {
+    case .uncalibrated: return 0
+    case .low: return 1
+    case .medium: return 2
+    case .high: return 3
+    @unknown default: return nil
+    }
   }
 
   /// Core Motion failures worth a stable code; anything else stays UNKNOWN.
@@ -157,7 +173,7 @@ public class FlutterRotationSensorPlugin: NSObject, FlutterPlugin, FlutterStream
 
   private func noListeners() -> Bool { eventSink == nil }
 
-  private func handleDeviceMotion(motion: CMDeviceMotion?, error: Error?) {
+  private func handleDeviceMotion(motion: CMDeviceMotion?, error: Error?, frame: CMAttitudeReferenceFrame) {
     guard let motion else {
       if let error {
         let code = Self.errorCode(error)
@@ -170,7 +186,7 @@ public class FlutterRotationSensorPlugin: NSObject, FlutterPlugin, FlutterStream
       }
       return
     }
-    let rotationVector = Self.rotationVector(from: motion)
+    let rotationVector = Self.rotationVector(from: motion, frame: frame)
     DispatchQueue.main.async {
       self.eventSink?(rotationVector)
     }
@@ -186,8 +202,12 @@ public class FlutterRotationSensorPlugin: NSObject, FlutterPlugin, FlutterStream
       return
     }
     sentErrorCodes = []
-    motionManager.startDeviceMotionUpdates(
-      using: referenceFrame, to: Self.serialQueue(), withHandler: handleDeviceMotion)
+    // Captured rather than read in the handler, which runs off the main
+    // queue while the configured frame can change on it.
+    let frame = referenceFrame
+    motionManager.startDeviceMotionUpdates(using: frame, to: Self.serialQueue()) { motion, error in
+      self.handleDeviceMotion(motion: motion, error: error, frame: frame)
+    }
   }
 
   private func unsubscribe() {
@@ -253,7 +273,7 @@ class FramedStreamHandler: NSObject, FlutterStreamHandler {
         }
         return
       }
-      let rotationVector = FlutterRotationSensorPlugin.rotationVector(from: motion)
+      let rotationVector = FlutterRotationSensorPlugin.rotationVector(from: motion, frame: self.frame)
       DispatchQueue.main.async {
         self.eventSink?(rotationVector)
       }

@@ -3,6 +3,7 @@
 **Features**
 
 * Added `RotationSensor.orientationStreamIn`, which serves a stream measured from a given `ReferenceFrame` whatever `referenceFrame` is set to, so more than one frame can be observed at a time. An application driving its display from `arbitrary`, which no magnetic disturbance can affect, can observe an absolute heading alongside it (Android, iOS, and web)
+* Added `OrientationEvent.calibration`, a nullable `SensorCalibration` (`unreliable`, `low`, `medium`, `high`) giving the sensor's own calibration level. On Android it is the rotation vector's `SensorEvent.accuracy` status. On iOS it is the calibration accuracy of Core Motion's magnetic field, reported for the `magneticNorth` and `trueNorth` frames only. Null means the platform does not say. `accuracy` keeps its meaning, an estimated error in radians or -1, and is still -1 on iOS
 
 **Bug Fixes**
 

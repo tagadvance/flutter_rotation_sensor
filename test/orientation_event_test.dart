@@ -222,6 +222,24 @@ void main() {
     expect(event2Y.eulerAngles.roll, closeToNum(event2X.eulerAngles.roll));
   });
 
+  test('remapCoordinateSystem and xToYConvention keep the calibration', () {
+    final event = OrientationEvent(
+      quaternion: Quaternion.identity(),
+      accuracy: -1,
+      timestamp: 0,
+      calibration: SensorCalibration.medium,
+    );
+    expect(
+      event.remapCoordinateSystem(-Axis3.Y, -Axis3.X).calibration,
+      SensorCalibration.medium,
+    );
+    expect(event.xToYConvention().calibration, SensorCalibration.medium);
+  });
+
+  test('calibration defaults to null, meaning unknown', () {
+    expect(event1.calibration, isNull);
+  });
+
   test('toString return the correct representation', () {
     expect(
       event1.toString(),
@@ -229,6 +247,7 @@ void main() {
 OrientationEvent(
 quaternion: 0.0, 0.0, 0.0 @ 1.0,
 accuracy: -1.0,
+calibration: null,
 timestamp: 0,
 coordinateSystem:
 ⌈1.0,0.0,0.0⌉
@@ -242,6 +261,7 @@ coordinateSystem:
 OrientationEvent(
 quaternion: -0.02914547175168991, -0.7892594933509827, -0.6133451461791992 @ 0.005260601174086332,
 accuracy: -1.0,
+calibration: null,
 timestamp: 0,
 coordinateSystem:
 ⌈-0.0,-1.0,0.0⌉

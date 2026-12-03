@@ -4,6 +4,7 @@ import 'math/axis3.dart';
 import 'math/euler_angles.dart';
 import 'math/matrix3.dart';
 import 'math/quaternion.dart';
+import 'sensor_calibration.dart';
 
 /// Represents an orientation event detected by sensors, providing information
 /// about the orientation of the device.
@@ -36,8 +37,14 @@ class OrientationEvent {
   /// orientation is expected to be within this margin of error. If the accuracy
   /// is unavailable, this value is -1. Accuracy information was introduced in
   /// Android SDK level 18, but not all devices support it. For iOS devices,
-  /// this is always -1.
+  /// this is always -1. See [calibration] for a coarse calibration level,
+  /// which both platforms can report.
   final double accuracy;
+
+  /// How well calibrated the sensor reports itself to be, or null when the
+  /// platform does not say. See [SensorCalibration] for what each platform
+  /// reports and for which frames.
+  final SensorCalibration? calibration;
 
   /// The event timestamp, in nanoseconds, measured from a platform-specific
   /// monotonic clock (for example, time since boot on some platforms). This
@@ -50,12 +57,14 @@ class OrientationEvent {
   final Matrix3 coordinateSystem;
 
   /// Constructs an [OrientationEvent] with the given [quaternion], [accuracy],
-  /// and [timestamp]. The [coordinateSystem] is initialized to the identity
-  /// matrix, representing the device's default coordinate system.
+  /// [timestamp], and optional [calibration]. The [coordinateSystem] is
+  /// initialized to the identity matrix, representing the device's default
+  /// coordinate system.
   OrientationEvent({
     required this.quaternion,
     required this.accuracy,
     required this.timestamp,
+    this.calibration,
   }) : coordinateSystem = Matrix3.identity();
 
   /// Constructs an [OrientationEvent] with a specific coordinate system.
@@ -64,6 +73,7 @@ class OrientationEvent {
     this.accuracy,
     this.timestamp,
     this.coordinateSystem,
+    this.calibration,
   );
 
   @override
@@ -71,6 +81,7 @@ class OrientationEvent {
       'OrientationEvent(\n'
       'quaternion: $quaternion,\n'
       'accuracy: $accuracy,\n'
+      'calibration: ${calibration?.name},\n'
       'timestamp: $timestamp,\n'
       'coordinateSystem:\n'
       '$coordinateSystem'
@@ -110,6 +121,7 @@ class OrientationEvent {
       accuracy,
       timestamp,
       coordinateSystem * transformMatrix,
+      calibration,
     );
   }
 
@@ -122,6 +134,7 @@ class OrientationEvent {
       accuracy,
       timestamp,
       coordinateSystem,
+      calibration,
     );
   }
 }
