@@ -248,17 +248,19 @@ class FramedStreamHandler: NSObject, FlutterStreamHandler {
   }
 
   public func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    eventSink = events
+    sentErrorCodes = []
     guard CMMotionManager.availableAttitudeReferenceFrames().contains(frame) else {
-      return FlutterError(code: "UNAVAILABLE", message: "Reference frame unavailable", details: nil)
+      reportUnavailable("Reference frame unavailable")
+      return nil
     }
     let motionManager = self.motionManager ?? CMMotionManager()
     self.motionManager = motionManager
     guard motionManager.isDeviceMotionAvailable else {
-      return FlutterError(code: "UNAVAILABLE", message: "Device motion unavailable", details: nil)
+      reportUnavailable("Device motion unavailable")
+      return nil
     }
     motionManager.deviceMotionUpdateInterval = updateInterval
-    eventSink = events
-    sentErrorCodes = []
     motionManager.startDeviceMotionUpdates(
       using: frame, to: FlutterRotationSensorPlugin.serialQueue()
     ) { motion, error in
@@ -279,6 +281,21 @@ class FramedStreamHandler: NSObject, FlutterStreamHandler {
       }
     }
     return nil
+  }
+
+  /// Sends UNAVAILABLE through the sink instead of returning it from
+  /// onListen. A returned error becomes the reply to the listen call, which
+  /// the Dart side only logs, so the stream's listener never hears of it.
+  ///
+  /// Sent once the listen has been accepted, and once per listen. A listen
+  /// cancelled before then has no sink left to call. If another has replaced
+  /// it by then, the first report to run tells the new sink and the second
+  /// finds the code already sent.
+  private func reportUnavailable(_ message: String) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.sentErrorCodes.insert("UNAVAILABLE").inserted else { return }
+      self.eventSink?(FlutterError(code: "UNAVAILABLE", message: message, details: nil))
+    }
   }
 
   public func onCancel(withArguments arguments: Any?) -> FlutterError? {

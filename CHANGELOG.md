@@ -9,6 +9,7 @@
 
 * Android no longer unregisters and re-registers every sensor when a stream starts or stops listening. Only the sensor whose listeners changed is touched, so a stream already listening keeps its registration. Some devices reset the game rotation vector's heading when it is re-enabled.
 * Android now reports `UNAVAILABLE` on a stream whose sensor could not be enabled, instead of staying silent. A sensor that fails is retried when the sampling period changes, or once every stream needing it has stopped listening, and each stream is told once. A stream told `UNAVAILABLE` starts delivering events if a retry succeeds.
+* iOS now reports `UNAVAILABLE` as an error on an `orientationStreamIn` stream whose reference frame or device motion is unavailable. It was the reply to the listen call, which no listener of the stream ever sees.
 
 ## [0.4.0] (2026-08-27)
 

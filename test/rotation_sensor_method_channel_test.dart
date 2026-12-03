@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_rotation_sensor/flutter_rotation_sensor.dart';
 import 'package:flutter_rotation_sensor/src/log/level.dart';
 import 'package:flutter_rotation_sensor/src/rotation_sensor_method_channel.dart';
@@ -114,6 +115,69 @@ void main() {
       orientationPayload = payload;
       expect((await platform.orientationStream.first).calibration, isNull);
     }
+  });
+
+  test('an error the platform sends as an event reaches the stream as an '
+      'error, and does not end it', () async {
+    for (final (channel, stream) in [
+      (orientationChannel, platform.orientationStream),
+      (concurrentChannel, platform.orientationStreamIn(concurrentFrame)),
+    ]) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockStreamHandler(
+            channel,
+            MockStreamHandler.inline(
+              onListen: (args, sink) {
+                sink
+                  ..error(code: 'UNAVAILABLE', message: 'Sensor not found')
+                  ..success(orientationPayload);
+              },
+            ),
+          );
+      final errors = <Object>[];
+      final events = <OrientationEvent>[];
+      final subscription = stream.listen(events.add, onError: errors.add);
+      await pumpEventQueue();
+      await subscription.cancel();
+
+      expect(
+        errors.single,
+        isA<PlatformException>().having((e) => e.code, 'code', 'UNAVAILABLE'),
+      );
+      expect(events, hasLength(1));
+    }
+  });
+
+  test('an error the platform answers the listen call with never reaches '
+      'the stream', () async {
+    // Which is why a platform side has to accept the listen and send its
+    // error as an event: answering the listen call with it only gets the
+    // error reported to FlutterError, where no listener of the stream can
+    // act on it.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          MethodChannel(concurrentChannel.name),
+          (call) async => call.method == 'listen'
+              ? throw PlatformException(code: 'UNAVAILABLE')
+              : null,
+        );
+    final reported = <FlutterErrorDetails>[];
+    final onError = FlutterError.onError;
+    FlutterError.onError = reported.add;
+    addTearDown(() => FlutterError.onError = onError);
+
+    final errors = <Object>[];
+    final subscription = platform
+        .orientationStreamIn(concurrentFrame)
+        .listen((_) {}, onError: errors.add);
+    await pumpEventQueue();
+    await subscription.cancel();
+
+    expect(errors, isEmpty);
+    expect(
+      reported.single.exception,
+      isA<PlatformException>().having((e) => e.code, 'code', 'UNAVAILABLE'),
+    );
   });
 
   test('orientationStreamIn emits OrientationEvent', () async {
