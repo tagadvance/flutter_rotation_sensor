@@ -4,6 +4,10 @@
 
 * Added `RotationSensor.orientationStreamIn`, which serves a stream measured from a given `ReferenceFrame` whatever `referenceFrame` is set to, so more than one frame can be observed at a time. An application driving its display from `arbitrary`, which no magnetic disturbance can affect, can observe an absolute heading alongside it (Android, iOS, and web)
 
+**Bug Fixes**
+
+* Android no longer unregisters and re-registers every sensor when a stream starts or stops listening. Only the sensor whose listeners changed is touched, so a stream already listening keeps its registration. Some devices reset the game rotation vector's heading when it is re-enabled.
+
 ## [0.4.0] (2026-08-27)
 
 **Features**

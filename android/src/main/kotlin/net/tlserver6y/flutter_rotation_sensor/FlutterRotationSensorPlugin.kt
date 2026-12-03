@@ -35,6 +35,9 @@ class FlutterRotationSensorPlugin : FlutterPlugin, MethodCallHandler, SensorEven
   private var samplingPeriod = 200000
   private var sensorType = Sensor.TYPE_ROTATION_VECTOR
 
+  /** The sampling period each registered sensor type was registered at. */
+  private val registered = mutableMapOf<Int, Int>()
+
   // === FlutterPlugin ===
 
   override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
@@ -184,19 +187,37 @@ class FlutterRotationSensorPlugin : FlutterPlugin, MethodCallHandler, SensorEven
    * Registers this listener for exactly the sensors the active sinks need,
    * and no more. Two frames backed by the same sensor share one registration,
    * so asking for a frame the configured one already uses costs nothing.
+   *
+   * Only the sensors whose need changed are touched. Unregistering a sensor
+   * that still has a listener and registering it again can reset it: some
+   * devices re-zero the game rotation vector's heading when it is
+   * re-enabled, which would jump every stream reading it. A registered
+   * sensor is re-registered only when the sampling period changes, which
+   * cannot be done in place.
    */
   private fun syncListeners() {
-    sensorManager.unregisterListener(this)
-    val sensorTypes = mutableSetOf<Int>()
-    if (eventSink != null) sensorTypes.add(sensorType)
-    framedSinks.keys.forEach { sensorTypes.add(sensorTypeFor(it)) }
-    for (sensorType in sensorTypes) {
+    val wanted = mutableSetOf<Int>()
+    if (eventSink != null) wanted.add(sensorType)
+    framedSinks.keys.forEach { wanted.add(sensorTypeFor(it)) }
+    for (sensorType in registered.keys - wanted) {
+      sensorManager.getDefaultSensor(sensorType)?.let {
+        sensorManager.unregisterListener(this, it)
+      }
+      registered.remove(sensorType)
+    }
+    for (sensorType in wanted) {
+      if (registered[sensorType] == samplingPeriod) continue
       val sensor = sensorManager.getDefaultSensor(sensorType)
       if (sensor == null) {
         reportUnavailable(sensorType)
         continue
       }
+      if (sensorType in registered) {
+        sensorManager.unregisterListener(this, sensor)
+        registered.remove(sensorType)
+      }
       sensorManager.registerListener(this, sensor, samplingPeriod)
+      registered[sensorType] = samplingPeriod
     }
   }
 
