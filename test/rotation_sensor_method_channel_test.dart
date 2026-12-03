@@ -96,24 +96,35 @@ void main() {
     );
   });
 
-  test('calibration is read from the event when the platform sends '
-      'it', () async {
+  test('calibration is read from the seventh element of the event, on '
+      'either stream', () async {
     orientationPayload = _payload(Quaternion.identity(), calibration: 2);
-    expect(
-      (await platform.orientationStreamIn(concurrentFrame).first).calibration,
-      SensorCalibration.medium,
-    );
+    expect(orientationPayload, hasLength(7));
+    for (final stream in [
+      platform.orientationStream,
+      platform.orientationStreamIn(concurrentFrame),
+    ]) {
+      expect((await stream.first).calibration, SensorCalibration.medium);
+    }
   });
 
-  test('calibration is null when the platform sends none', () async {
+  test('calibration is null when the platform sends none, on either '
+      'stream', () async {
+    final sixElements = _payload(Quaternion.identity());
+    expect(sixElements, hasLength(6));
     for (final payload in [
-      _payload(Quaternion.identity()),
-      [..._payload(Quaternion.identity()), null],
+      sixElements,
+      [...sixElements, null],
       _payload(Quaternion.identity(), calibration: -1),
       _payload(Quaternion.identity(), calibration: 4),
     ]) {
       orientationPayload = payload;
-      expect((await platform.orientationStream.first).calibration, isNull);
+      for (final stream in [
+        platform.orientationStream,
+        platform.orientationStreamIn(concurrentFrame),
+      ]) {
+        expect((await stream.first).calibration, isNull);
+      }
     }
   });
 

@@ -40,7 +40,8 @@ enum SensorCalibration {
   high;
 
   /// The level a platform channel sends as [code], its [index], or null when
-  /// [code] is absent or not a known level.
+  /// [code] is absent or not a known level. A code is an [int], which is how
+  /// the channel delivers a platform integer, so a double is never one.
   static SensorCalibration? fromCode(Object? code) =>
       code is int && code >= 0 && code < values.length ? values[code] : null;
 }
