@@ -9,9 +9,11 @@ import 'reference_frame.dart';
 /// `OrientationEvent.accuracy` for an estimate in radians where the platform
 /// gives one.
 ///
-/// On Android, this is the event's
+/// On Android, no level is reported and `OrientationEvent.calibration` is
+/// always null. The
 /// [`SensorEvent.accuracy`](https://developer.android.com/reference/android/hardware/SensorEvent#accuracy)
-/// status for the rotation vector sensor serving the stream.
+/// status says nothing for the rotation vector sensors: the framework reports
+/// it as high whatever the state of the magnetometer.
 ///
 /// On iOS, this is the
 /// [calibration accuracy](https://developer.apple.com/documentation/coremotion/cmmagneticfieldcalibrationaccuracy)

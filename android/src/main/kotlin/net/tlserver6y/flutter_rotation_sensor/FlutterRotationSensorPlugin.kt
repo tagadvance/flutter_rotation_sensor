@@ -175,12 +175,11 @@ class FlutterRotationSensorPlugin : FlutterPlugin, MethodCallHandler, SensorEven
       // Estimated heading accuracy may not exist.
       event.values.getOrElse(4, { -1.0f }).toDouble(),
       event.timestamp,
-      // SENSOR_STATUS_UNRELIABLE through SENSOR_STATUS_ACCURACY_HIGH are 0 to 3,
-      // the indices of the Dart SensorCalibration enum. Anything else, such
-      // as SENSOR_STATUS_NO_CONTACT, says nothing about calibration.
-      event.accuracy.takeIf {
-        it in SensorManager.SENSOR_STATUS_UNRELIABLE..SensorManager.SENSOR_STATUS_ACCURACY_HIGH
-      },
+      // No calibration level. event.accuracy is not one for these sensors:
+      // the framework passes the sensor's own status through for a few
+      // sensor types only, and fills in SENSOR_STATUS_ACCURACY_HIGH for the
+      // rest, the rotation vectors among them.
+      null,
     )
     if (event.sensor.type == sensorType) eventSink?.success(data)
     for ((frame, sink) in framedSinks) {

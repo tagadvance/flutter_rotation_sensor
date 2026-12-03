@@ -37,13 +37,13 @@ class OrientationEvent {
   /// orientation is expected to be within this margin of error. If the accuracy
   /// is unavailable, this value is -1. Accuracy information was introduced in
   /// Android SDK level 18, but not all devices support it. For iOS devices,
-  /// this is always -1. See [calibration] for a coarse calibration level,
-  /// which both platforms can report.
+  /// this is always -1. See [calibration] for the coarse calibration level
+  /// iOS reports instead.
   final double accuracy;
 
   /// How well calibrated the sensor reports itself to be, or null when the
-  /// platform does not say. See [SensorCalibration] for what each platform
-  /// reports and for which frames.
+  /// platform does not say, which is always the case on Android. See
+  /// [SensorCalibration] for what each platform reports and for which frames.
   final SensorCalibration? calibration;
 
   /// The event timestamp, in nanoseconds, measured from a platform-specific
